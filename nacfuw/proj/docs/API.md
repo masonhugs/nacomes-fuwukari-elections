@@ -20,7 +20,9 @@ All protected routes use `Authorization: Bearer <JWT>`. JSON bodies unless noted
 - `GET /api/admin/students?q=&department=`
 - `POST /api/admin/elections` `{title,positions:[...],voting_opens,voting_closes}`
 - `POST /api/admin/elections/{id}/status` `{status}`
+- `GET /api/admin/candidates/lookup?school_id=&election_id=` step 1: returns the registered student and any existing candidacies, or 404 if the ID is not on the voter register
 - `POST /api/admin/candidates` `{school_id,position_id,manifesto}`
+- `PATCH /api/admin/candidates/{id}` `{position_id?,manifesto?}` (an approved candidate returns to `pending_review` after changes)
 - `POST /api/admin/candidates/{id}/review` `{status:approved|rejected,note}`
 - `GET /api/admin/monitor/{election_id}`
 - `GET /api/admin/results/{election_id}`

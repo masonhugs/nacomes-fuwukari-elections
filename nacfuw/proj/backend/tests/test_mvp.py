@@ -73,3 +73,21 @@ def test_generated_secrets_are_stable():
         db.create_all(); ensure_secrets(app); k=app.config['JWT_SECRET']
         assert k!='dev-only-change-me-too' and len(k)>=40
         app.config['JWT_SECRET']='dev-only-change-me-too'; ensure_secrets(app); assert app.config['JWT_SECRET']==k
+
+
+def test_candidate_id_lookup_then_edit(client):
+    h=login(client)
+    client.post('/api/admin/students/import',data={'file':(xlsx([['school_id','full_name','department','level'],['S1','Cand','CE','300']]),'r.xlsx')},headers=h,content_type='multipart/form-data')
+    pid=client.get('/api/elections/active').json['election']['positions'][0]['id']
+    assert client.get('/api/admin/candidates/lookup?school_id=NOPE',headers=h).status_code==404          # unregistered ID is rejected
+    assert client.get('/api/admin/candidates/lookup',headers=h).status_code==404
+    assert client.post('/api/admin/candidates',json={'school_id':'NOPE','position_id':pid,'manifesto':'x'},headers=h).status_code==400
+    r=client.get('/api/admin/candidates/lookup?school_id= S1 &election_id=1',headers=h); assert r.status_code==200
+    assert r.json['student']['full_name']=='Cand' and r.json['candidacies']==[]
+    cid=client.post('/api/admin/candidates',json={'school_id':' S1 ','position_id':pid,'manifesto':'Vote me'},headers=h).json['candidate']['id']
+    assert client.get('/api/admin/candidates/lookup?school_id=S1&election_id=1',headers=h).json['candidacies'][0]['id']==cid
+    client.post(f'/api/admin/candidates/{cid}/review',json={'status':'approved'},headers=h)
+    assert client.patch(f'/api/admin/candidates/{cid}',json={'manifesto':'   '},headers=h).status_code==400
+    r=client.patch(f'/api/admin/candidates/{cid}',json={'manifesto':'New plan'},headers=h); assert r.status_code==200
+    assert r.json['candidate']['manifesto']=='New plan' and r.json['candidate']['status']=='pending_review'   # needs re-approval
+    assert client.patch('/api/admin/candidates/999',json={'manifesto':'x'},headers=h).status_code==404

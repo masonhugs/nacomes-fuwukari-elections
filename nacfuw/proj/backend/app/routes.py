@@ -512,7 +512,7 @@ def extend_election(eid):
 @api.post('/admin/candidates')
 @auth('admin',{'super_admin','secretary'})
 def create_candidate():
-    d=request.get_json() or {}; s=Student.query.filter_by(school_id=d.get('school_id'),active=True).first(); p=Position.query.get(d.get('position_id'))
+    d=request.get_json() or {}; s=Student.query.filter_by(school_id=(d.get('school_id') or '').strip(),active=True).first(); p=Position.query.get(d.get('position_id'))
     if not s or not p: return jsonify(error='Candidate must match an active student and valid position'),400
     if p.election.status not in {'upcoming','ready'}: return jsonify(error='Candidate changes are closed'),403
     manifesto=(d.get('manifesto') or '').strip()
@@ -521,6 +521,37 @@ def create_candidate():
     c=Candidate(election_id=p.election_id,position_id=p.id,student_id=s.id,manifesto=manifesto,status='pending_review')
     db.session.add(c); db.session.flush(); audit('admin',int(request.identity['sub']),'candidate_created','candidate',c.id); db.session.commit()
     return jsonify(candidate=candidate_json(c)),201
+
+@api.get('/admin/candidates/lookup')
+@auth('admin',{'super_admin','secretary'})
+def lookup_candidate_student():
+    """Step 1 of adding/editing a candidate: the ID number must be on the voter register."""
+    sid=(request.args.get('school_id') or '').strip(); eid=request.args.get('election_id',type=int)
+    s=Student.query.filter_by(school_id=sid,active=True).first() if sid else None
+    if not s: return jsonify(error='This ID number is not on the registered voter list'),404
+    q=Candidate.query.filter_by(student_id=s.id)
+    if eid: q=q.filter_by(election_id=eid)
+    return jsonify(student={'school_id':s.school_id,'full_name':s.full_name,'department':s.department,'level':s.level},candidacies=[candidate_json(c) for c in q.order_by(Candidate.id).all()])
+
+@api.patch('/admin/candidates/<int:cid>')
+@auth('admin',{'super_admin','secretary'})
+def update_candidate(cid):
+    c=Candidate.query.get_or_404(cid); d=request.get_json() or {}
+    if c.position.election.status not in {'upcoming','ready'}: return jsonify(error='Candidate changes are closed'),403
+    changed={}
+    if 'manifesto' in d:
+        m=(d.get('manifesto') or '').strip()
+        if not m: return jsonify(error='A short manifesto is required'),400
+        if m!=c.manifesto: c.manifesto=m; changed['manifesto']=True
+    if 'position_id' in d:
+        p=Position.query.get(d.get('position_id'))
+        if not p or p.election_id!=c.election_id: return jsonify(error='Choose a valid position for this election'),400
+        if p.id!=c.position_id:
+            if Candidate.query.filter_by(position_id=p.id,student_id=c.student_id).first(): return jsonify(error='This student is already a candidate for that position'),409
+            c.position_id=p.id; changed['position']=True
+    if changed and c.status=='approved': c.status='pending_review'; c.reviewed_by=None; c.reviewed_at=None   # edits to an approved candidate need re-approval
+    audit('admin',int(request.identity['sub']),'candidate_updated','candidate',c.id,{'fields':sorted(changed)}); db.session.commit()
+    return jsonify(candidate=candidate_json(c))
 
 @api.get('/admin/candidates')
 @auth('admin',ROLES)

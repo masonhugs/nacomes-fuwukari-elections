@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.pyc
+node_modules/
+dist/
+backend/uploads/
+backend/*.db
+backend/instance/*.db
+backend/legacy-data/
