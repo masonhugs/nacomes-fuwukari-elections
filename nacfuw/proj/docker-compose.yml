@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: election_db
+      POSTGRES_USER: election
+      POSTGRES_PASSWORD: election_dev_only
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U election -d election_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  api:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://election:election_dev_only@db:5432/election_db
+      CORS_ORIGINS: http://localhost:5173
+    ports: ["5000:5000"]
+    depends_on:
+      db: {condition: service_healthy}
+    volumes: [./backend/uploads:/app/uploads]
+  web:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_API_URL: http://localhost:5000/api
+    ports: ["5173:5173"]
+    volumes: [./frontend:/app, /app/node_modules]
+    depends_on: [api]
+volumes:
+  postgres_data:

@@ -1,0 +1,11 @@
+# Render "Blueprint": one click creates the whole app. You are asked for one value: DATABASE_URL.
+services:
+  - type: web
+    name: nacomes-elections
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false   # paste the Neon connection string when asked
